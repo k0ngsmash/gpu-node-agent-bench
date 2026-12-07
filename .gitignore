@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+sources.env
+results/
+k8s/out/

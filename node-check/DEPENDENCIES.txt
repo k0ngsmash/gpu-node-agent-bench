@@ -4,7 +4,7 @@ Node check: dependencies
 Two items. Both are public. Versions are exact on purpose: the model server version matters.
 
 1. Container image (model server)
-   Name:     vllm/vllm-openai:v0.32.0
+   Name:     vllm/vllm-openai:v0.32.0   (set IMAGE_VLLM in sources.env to how you pull it)
    Source:   Docker Hub (docker.io)
    Digest:   sha256:befccf0e7e4089aa23926bb6f887a85c0d46c2a99e6de5c5ffdf5cb7957c5b34
    Size:     about 10 GB compressed
@@ -24,6 +24,6 @@ Two items. Both are public. Versions are exact on purpose: the model server vers
      tekken.json
      *.jinja
      *SYSTEM_PROMPT.txt
-   Put them in one folder. serve.sh takes the path to that folder.
+   Put them in one folder and set MODEL_PATH in sources.env to that folder.
 
 Nothing else. The load generator is inside the container image.

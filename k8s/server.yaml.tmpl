@@ -1,0 +1,69 @@
+# Model server for the node check. Rendered by k8s/render.py from sources.env.
+# One pod, one GPU, the same server version and flags as node-check/serve.sh.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: node-check-vllm
+  namespace: ${K8S_NAMESPACE}
+  labels: {app: node-check-vllm}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: node-check-vllm}
+  template:
+    metadata:
+      labels: {app: node-check-vllm}
+    spec:
+${POD_EXTRAS}
+      containers:
+        - name: vllm
+          image: ${IMAGE_VLLM}
+          args:
+            - --model=/models/model
+            - --served-model-name=${SERVED_NAME}
+            - --host=0.0.0.0
+            - --port=8000
+            - --tensor-parallel-size=1
+            - --max-model-len=131072
+            - --gpu-memory-utilization=0.90
+            - --enable-prefix-caching
+            - --tokenizer-mode=mistral
+            - --config-format=mistral
+            - --load-format=mistral
+            - --enable-auto-tool-choice
+            - --tool-call-parser=mistral
+          env:
+            - {name: HF_HUB_OFFLINE, value: "1"}
+            - {name: TRANSFORMERS_OFFLINE, value: "1"}
+            - {name: VLLM_NO_USAGE_STATS, value: "1"}
+            - {name: DO_NOT_TRACK, value: "1"}
+          ports:
+            - {containerPort: 8000, name: http}
+          resources:
+            limits:
+              ${K8S_GPU_RESOURCE}: "${K8S_GPU_COUNT}"
+          startupProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 10
+            failureThreshold: 240
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 10
+          volumeMounts:
+            - {name: model, mountPath: /models/model, subPath: "${K8S_MODEL_SUBPATH}", readOnly: true}
+            - {name: shm, mountPath: /dev/shm}
+      volumes:
+${MODEL_VOLUME}
+        - name: shm
+          emptyDir: {medium: Memory}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: node-check-vllm
+  namespace: ${K8S_NAMESPACE}
+spec:
+  selector: {app: node-check-vllm}
+  ports:
+    - {port: 8000, targetPort: 8000, name: http}

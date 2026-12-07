@@ -1,0 +1,41 @@
+# The node check load as a Job. Rendered by k8s/render.py from sources.env.
+# Sends the same load as node-check/bench.sh to ENDPOINT_URL and prints each result as one JSON
+# line in the pod log. Collect with:
+#   kubectl -n <namespace> logs job/node-check-bench | grep '^RESULT ' | cut -c8- > results.jsonl
+#   python3 k8s/table_from_log.py results.jsonl
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: node-check-bench
+  namespace: ${K8S_NAMESPACE}
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+${POD_EXTRAS_NOGPU}
+      containers:
+        - name: bench
+          image: ${IMAGE_VLLM}
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -eu
+              mkdir -p /out
+              for c in 1 2 4 8 16 32; do
+                n=$(( c * 16 < 48 ? 48 : c * 16 ))
+                echo "== $c at once, $n requests"
+                vllm bench serve --backend openai --base-url "${ENDPOINT_URL}" \
+                  --model "${SERVED_NAME}" --tokenizer /models/model --tokenizer-mode mistral \
+                  --trust-remote-code --dataset-name random --random-input-len 16000 \
+                  --random-output-len 800 --random-prefix-len 0 --num-prompts "$n" \
+                  --max-concurrency "$c" --seed 0 --save-result --result-dir /out \
+                  --result-filename "agent-c$c.json"
+                echo "RESULT $(python3 -c "import json;d=json.load(open('/out/agent-c$c.json'));d['concurrency']=$c;print(json.dumps({k:d.get(k) for k in ('concurrency','output_throughput','median_ttft_ms','p99_ttft_ms','completed','failed')}))")"
+              done
+          env:
+            - {name: HF_HUB_OFFLINE, value: "1"}
+          volumeMounts:
+            - {name: model, mountPath: /models/model, subPath: "${K8S_MODEL_SUBPATH}", readOnly: true}
+      volumes:
+${MODEL_VOLUME}

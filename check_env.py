@@ -23,6 +23,36 @@ SOURCES = [
 ]
 
 
+def read_sources(path):
+    """Parse a sources.env file: KEY=VALUE lines, comments and blank lines ignored."""
+    out = {}
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            out[k.strip()] = v.strip().strip('"').strip("'")
+    return out
+
+
+def hosts_from_sources(src):
+    """The hosts a filled-in sources file points at, with what each is for."""
+    from urllib.parse import urlparse
+    out = []
+    image = src.get("IMAGE_VLLM", "")
+    if image:
+        first = image.split("/", 1)[0]
+        is_host = "." in first or ":" in first or first == "localhost"
+        host = first if is_host and "/" in image else "docker.io"
+        out.append(("registry-1.docker.io" if host == "docker.io" else host, "IMAGE_VLLM registry"))
+    for key, why in (("HF_ENDPOINT", "model source"), ("PIP_INDEX_URL", "Python packages")):
+        url = src.get(key, "")
+        if url:
+            out.append((urlparse(url).netloc or url, key + ": " + why))
+    return out
+
+
 def run(cmd, timeout=15):
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -73,11 +103,32 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--net", action="store_true", help="also check that the sources can be reached")
     ap.add_argument("--host", action="append", default=[], help="check this host instead of the default sources (repeatable)")
+    ap.add_argument("--sources", metavar="FILE", help="check the sources named in a filled-in sources.env")
     ap.add_argument("--json", action="store_true", help="print JSON")
     a = ap.parse_args()
 
     rows = [{"check": n, "ok": ok, "detail": d, "required": req} for n, ok, d, req in local_checks()]
-    if a.net:
+    if a.sources:
+        src = read_sources(a.sources)
+        for key in ("HTTPS_PROXY", "NO_PROXY"):
+            if src.get(key):
+                import os
+                os.environ[key] = src[key]
+        if src.get("CA_BUNDLE"):
+            import os
+            ok = os.path.isfile(src["CA_BUNDLE"])
+            rows.append({"check": "CA_BUNDLE file", "ok": ok, "detail": src["CA_BUNDLE"], "required": True})
+            if ok:
+                os.environ["SSL_CERT_FILE"] = src["CA_BUNDLE"]
+        if src.get("MODEL_PATH"):
+            import os
+            ok = os.path.isdir(src["MODEL_PATH"])
+            detail = src["MODEL_PATH"] + ("" if ok else " (not there yet: fetch or copy the model)")
+            rows.append({"check": "MODEL_PATH folder", "ok": ok, "detail": detail, "required": False})
+        for host, why in hosts_from_sources(src):
+            ok, detail = net_check(host)
+            rows.append({"check": f"reach {host}", "ok": ok, "detail": f"{detail}; {why}", "required": True})
+    elif a.net:
         hosts = [(h, "given with --host") for h in a.host] or SOURCES
         for host, why in hosts:
             ok, detail = net_check(host)
