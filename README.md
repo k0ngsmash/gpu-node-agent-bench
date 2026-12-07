@@ -3,8 +3,12 @@
 A test kit for measuring how well a GPU inference node serves coding agents, using open models and public
 benchmarks only.
 
-Status: scaffold. This first version exists to prove that the repository can be fetched and run inside a
-restricted network. The test packs follow.
+Status: early. Two parts so far:
+
+- `check_env.py`: checks that a machine and its network can run the kit.
+- `node-check/`: the smallest test. One model, two scripts, and reference figures to compare against.
+
+Every file is plain text and small, so it can be read in full before it is run.
 
 ## Check that this environment can run the kit
 

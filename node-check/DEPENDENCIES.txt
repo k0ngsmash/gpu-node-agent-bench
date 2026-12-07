@@ -1,0 +1,29 @@
+Node check: dependencies
+========================
+
+Two items. Both are public. Versions are exact on purpose: the model server version matters.
+
+1. Container image (model server)
+   Name:     vllm/vllm-openai:v0.32.0
+   Source:   Docker Hub (docker.io)
+   Digest:   sha256:befccf0e7e4089aa23926bb6f887a85c0d46c2a99e6de5c5ffdf5cb7957c5b34
+   Size:     about 10 GB compressed
+   Why this version: v0.33.0 rejects every request for this model when its tool parser is on.
+   v0.32.0 serves it correctly.
+
+2. Model weights
+   Name:     mistralai/Devstral-Small-2-24B-Instruct-2512
+   Source:   Hugging Face (huggingface.co)
+   Revision: d9ff3a2e073c5593f4d4fef4513eb067e862839f
+   Size:     about 48 GB
+   Licence:  Apache 2.0 (check the model page)
+   Files needed (Mistral format only):
+     consolidated-*.safetensors
+     consolidated.safetensors.index.json
+     params.json
+     tekken.json
+     *.jinja
+     *SYSTEM_PROMPT.txt
+   Put them in one folder. serve.sh takes the path to that folder.
+
+Nothing else. The load generator is inside the container image.
